@@ -71,6 +71,30 @@ h1 em{font-style:normal;color:var(--cinnabar)}
 .res.win{color:var(--gold)}.res.lose{color:var(--cinnabar)}
 :focus-visible{outline:2px solid var(--sky);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){#toast.on{animation-duration:.01s}}
+
+/* Global clear-time leaderboard */
+#leader .panel{width:min(560px,100%);max-height:min(82vh,760px);overflow:auto}
+#leader h2{font-family:'Noto Serif TC',serif;font-size:25px;letter-spacing:.16em;color:var(--gold);margin:0 0 6px;text-align:center}
+#leader h2 small{display:block;margin-top:5px;font:12px 'Noto Sans TC',sans-serif;letter-spacing:.08em;color:var(--mute)}
+#lbStatus{min-height:22px;text-align:center;margin:8px 0 12px}
+#lbList{list-style:none;padding:0;margin:0 0 16px;display:grid;gap:6px;counter-reset:rank}
+#lbList li{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:10px;padding:9px 12px;border:1px solid rgba(184,146,74,.25);background:rgba(8,11,15,.35);font-variant-numeric:tabular-nums}
+#lbList li:nth-child(-n+3){border-color:rgba(226,178,74,.55);background:rgba(91,65,23,.18)}
+#lbList .rank{font-family:'Noto Serif TC',serif;color:var(--gold);font-weight:900;text-align:center}
+#lbList .player-wrap{min-width:0;display:flex;align-items:center;gap:8px;overflow:hidden}
+#lbList .player{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#lbList .speed{flex:none;color:var(--mute);font-size:10px;white-space:nowrap}
+#lbList .time{font-family:'Noto Serif TC',serif;color:#ffe2a0;font-weight:900}
+#lbList .empty{display:block;text-align:center;color:var(--mute);padding:24px 8px}
+#scoreSubmit{margin:10px 0 16px;padding:12px;border:1px solid rgba(226,178,74,.4);background:rgba(226,178,74,.06)}
+#scoreSubmit[hidden]{display:none}
+#scoreSubmit label{display:block;color:var(--gold);font-size:13px;margin-bottom:7px}
+#scoreSubmit .entry{display:flex;gap:8px;flex-wrap:wrap}
+#playerName{flex:1;min-width:140px;padding:10px 11px;border:1px solid rgba(232,226,208,.35);border-radius:3px;background:#0c1116;color:var(--paper);font:inherit;touch-action:auto;user-select:text}
+#submitScore{padding:10px 14px;font-size:14px;letter-spacing:.08em}
+#scoreStatus{min-height:18px;margin:7px 0 0;color:var(--mute);font-size:12px;line-height:1.5}
+#lbOpen{background:transparent;border:1px solid rgba(226,178,74,.65);color:var(--gold);font-size:15px}
+
 /* v2 additions */
 #title{background:rgba(8,11,15,.5)}
 .btns{display:flex;gap:6px;pointer-events:auto;margin-left:4px}
@@ -151,7 +175,7 @@ h1 em{font-style:normal;color:var(--cinnabar)}
       <li><b>目標</b>　撐過魔潮，擊敗東名封城與赤武天皇。</li>
     </ul>
     <p class="keys">空白鍵 劍始清微　F 加速　P 暫停　M 靜音　升級時按 1 2 3 選卡</p>
-    <div class="row"><button class="btn" id="start">入陣</button></div>
+    <div class="row"><button class="btn" id="start">入陣</button><button class="btn alt" id="lbOpen">通關排行榜</button></div>
   </div>
 </div>
 
@@ -177,8 +201,22 @@ h1 em{font-style:normal;color:var(--cinnabar)}
     <p class="res" id="endt"></p>
     <p class="sub" id="endsub"></p>
     <div class="poem" id="poem" hidden></div>
+    <div id="scoreSubmit" hidden>
+      <label for="playerName">通關成績登錄（請使用遊戲暱稱，勿填真實個資）</label>
+      <div class="entry"><input id="playerName" maxlength="12" value="無名劍客" autocomplete="nickname" placeholder="輸入 1～12 字暱稱"><button class="btn" id="submitScore">登錄排行榜</button></div>
+      <p id="scoreStatus" aria-live="polite">只有成功擊敗最終 Boss 的紀錄可以登錄；1x、1.5x、2x 皆可參加，依實際遊玩時間排名。</p>
+    </div>
     <dl class="stats" id="endst"></dl>
-    <div class="row"><button class="btn" id="again">再戰</button></div>
+    <div class="row"><button class="btn" id="again">再戰</button><button class="btn alt" id="lbEndOpen">查看排行榜</button></div>
+  </div>
+</div>
+
+<div class="ov" id="leader" hidden>
+  <div class="panel">
+    <h2>通關排行榜<small>全球通關前 20 名・1x／1.5x／2x 皆可登錄</small></h2>
+    <p id="lbStatus" class="sub" aria-live="polite">排行榜尚未載入。</p>
+    <ol id="lbList"><li class="empty">尚無排行榜資料</li></ol>
+    <div class="row"><button class="btn alt" id="lbRefresh">重新整理</button><button class="btn" id="lbClose">返回</button></div>
   </div>
 </div>
 
@@ -186,6 +224,31 @@ h1 em{font-style:normal;color:var(--cinnabar)}
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id);
+// Firebase Web App 設定：建立 Firebase 專案及 Web App 後，將 firebaseConfig 的值貼在這裡。
+// 這些是網頁端公開設定，不要放入任何 service account 私密金鑰。
+const FIREBASE_CONFIG={
+ apiKey:'AIzaSyAW8zDKqY2SB0ggrRUGBfk94mPEp7jBDEA',
+ authDomain:'dustsword-survivors.firebaseapp.com',
+ projectId:'dustsword-survivors',
+ storageBucket:'dustsword-survivors.firebasestorage.app',
+ messagingSenderId:'51320676195',
+ appId:'1:51320676195:web:3ce825c128c8ce409bfd56'
+};
+const firebaseConfigReady=()=>['apiKey','authDomain','projectId','appId'].every(k=>FIREBASE_CONFIG[k]&& !FIREBASE_CONFIG[k].includes('_HERE'));
+let leaderboardFirebasePromise=null;
+async function getLeaderboardFirebase(){
+ if(!firebaseConfigReady())throw new Error('Firebase 尚未設定。請先將 Firebase Web App 的 firebaseConfig 貼入 index.html。');
+ if(!leaderboardFirebasePromise){
+  leaderboardFirebasePromise=Promise.all([
+   import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js'),
+   import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js')
+  ]).then(([appSdk,firestoreSdk])=>{
+   const app=appSdk.getApps().length?appSdk.getApp():appSdk.initializeApp(FIREBASE_CONFIG);
+   return {db:firestoreSdk.getFirestore(app),fs:firestoreSdk};
+  }).catch(err=>{leaderboardFirebasePromise=null;throw err;});
+ }
+ return leaderboardFirebasePromise;
+}
 const TAU=Math.PI*2,rnd=(a,b)=>a+Math.random()*(b-a);
 const cv=$('c'),ctx=cv.getContext('2d');
 let W=1,H=1,DPR=1,Z=1;
@@ -455,7 +518,7 @@ const tierOf=m=>Math.min(6,(m.lv-1)>>1);
 
 function newGame(){
  nid=1;enemies=[];projs=[];eprojs=[];gems=[];seals=[];fxs=[];minions=[];decals=[];
- G={state:'play',t:0,kills:0,sk:0,skcd:0,acc:0,pending:0,b:[false,false],ev:{},drum:0,guard:0,partyDirty:true,caught:0,lastHud:0,flash:0,biome:-1,clones:[],sched:[],cc:{},cu:{},skmax:60,rk:'',station:null,nextStation:15,supportAtk:1,supportSpeed:1,supportMove:1,supportPig:0,crowdT:0,crowdShown:[],crowdCheck:0,crowdGap:0,crowdCooldown:0};
+ G={state:'play',t:0,realT:0,maxSpeed:SPD.v,rankSubmitted:false,kills:0,sk:0,skcd:0,acc:0,pending:0,b:[false,false],ev:{},drum:0,guard:0,partyDirty:true,caught:0,lastHud:0,flash:0,biome:-1,clones:[],sched:[],cc:{},cu:{},skmax:60,rk:'',station:null,nextStation:15,supportAtk:1,supportSpeed:1,supportMove:1,supportPig:0,crowdT:0,crowdShown:[],crowdCheck:0,crowdGap:0,crowdCooldown:0};
  P={x:0,y:0,hp:100,mhp:100,xp:0,lv:1,inv:0,flash:0,sealCd:1.5,face:0,fx:1,mv:false,bR:62,cast:0,castA:0,wt:{sword:0.3,thunder:1},
   up:{sword:1,blade:0,thunder:0,atk:0,qi:0,spd:0,mag:0,seal:0,slot:0,mdmg:0,mxp:0,hp:0,sk:0,ms_zu:0,ms_gong:0,ms_dun:0,ms_zhou:0,ms_gu:0,ms_yi:0}};
  cam={x:0,y:0};JS.on=false;JS.vx=JS.vy=0;
@@ -1041,7 +1104,7 @@ function syncSet(){
  document.querySelectorAll('#segspd button').forEach(b=>b.classList.toggle('on',+b.dataset.v===SPD.v));
  $('vm').textContent=AU.mute?'取消靜音':'靜音';setSpdUI();
 }
-function setSpeed(v){SPD.v=v;saveSet();syncSet();}
+function setSpeed(v){SPD.v=v;if(G&&G.state!=='title'&&G.state!=='over')G.maxSpeed=Math.max(G.maxSpeed||1,v);saveSet();syncSet();}
 function cycleSpeed(){setSpeed(SPDS[(SPDS.indexOf(SPD.v)+1)%SPDS.length]);sfx('click');}
 function setMute(m){AU.mute=m;auVol();saveSet();syncSet();if(!m)sfx('click');}
 $('spd').addEventListener('click',cycleSpeed);
@@ -1069,6 +1132,7 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{delete KEY[e.code];});
 window.addEventListener('blur',()=>{clearKeys();if(G&&G.state==='play')setPause(true);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&G&&G.state==='play'){clearKeys();setPause(true);}});
 
 /* ---------- flow ---------- */
 function begin(){auInit();
@@ -1082,15 +1146,81 @@ $('restart1').addEventListener('click',begin);
 function fmt(s){s=Math.floor(s);return (s/60|0)+':'+String(s%60).padStart(2,'0');}
 function endGame(win){
  if(G.state==='over')return;
- G.state='over';JS.on=false;JS.vx=JS.vy=0;clearKeys();sfx(win?'win':'lose');
+ G.state='over';G.won=!!win;JS.on=false;JS.vx=JS.vy=0;clearKeys();sfx(win?'win':'lose');
  let best=0;try{best=+localStorage.getItem('jsfm_best')||0;if(win&&(!best||G.t<best)){localStorage.setItem('jsfm_best',String(Math.floor(G.t)));}}catch(_){}
  const t=$('endt');t.textContent=win?'魔氣散盡':'力戰而亡';t.className='res '+(win?'win':'lose');
  $('endsub').textContent=win?'赤武天皇敗退，塵劍歸鞘。':'清微劍仍在，整頓魔兵再戰。';
  const pm=$('poem');if(win){pm.hidden=false;pm.innerHTML='<div class="poem-lines">'+POEM.map((l,i)=>'<span style="animation-delay:'+(0.9+i*1.2)+'s">'+l+'</span>').join('')+'</div><span class="signature" style="animation-delay:6.2s">莫塵飛</span>';}else{pm.hidden=true;pm.innerHTML='';}
  const mins=minions.map(m=>ET[m.t].name+' Lv'+m.lv).join('、')||'無';
- $('endst').innerHTML='<dt>存活時間</dt><dd>'+fmt(G.t)+'</dd><dt>擊倒</dt><dd>'+G.kills+'</dd><dt>收服魔兵</dt><dd>'+G.caught+' 次</dd><dt>等級</dt><dd>'+P.lv+'</dd><dt>魔兵隊</dt><dd>'+mins+'</dd>'+(win&&best?'<dt>最速通關</dt><dd>'+fmt(Math.min(best,G.t))+'</dd>':'');
+ $('scoreSubmit').hidden=!win;
+ $('scoreStatus').textContent=!win?'只有通關紀錄可以登錄。':'本次實際遊玩時間 '+fmtReal(Math.round(G.realT*1000))+'；最高使用 '+(G.maxSpeed||SPD.v)+'x。可直接登錄全球前 20 名。';
+ $('submitScore').disabled=!win;
+ $('endst').innerHTML='<dt>遊戲時間</dt><dd>'+fmt(G.t)+'</dd>'+(win?'<dt>實際通關時間</dt><dd>'+fmtReal(Math.round(G.realT*1000))+'</dd><dt>最高使用速度</dt><dd>'+(G.maxSpeed||SPD.v)+'x</dd>':'')+'<dt>擊倒</dt><dd>'+G.kills+'</dd><dt>收服魔兵</dt><dd>'+G.caught+' 次</dd><dt>等級</dt><dd>'+P.lv+'</dd><dt>魔兵隊</dt><dd>'+mins+'</dd>'+(win&&best?'<dt>最速通關</dt><dd>'+fmt(Math.min(best,G.t))+'</dd>':'');
  setTimeout(()=>{$('end').hidden=false;$('again').focus({preventScroll:true});},700);
 }
+
+/* ---------- global Firebase leaderboard ---------- */
+function fmtReal(ms){
+ ms=Math.max(0,Math.floor(Number(ms)||0));
+ const minutes=Math.floor(ms/60000),seconds=Math.floor(ms/1000)%60,tenths=Math.floor(ms%1000/100);
+ return minutes+':'+String(seconds).padStart(2,'0')+'.'+tenths;
+}
+function lbSetStatus(msg){$('lbStatus').textContent=msg;}
+function addLbEmpty(text){const li=document.createElement('li');li.className='empty';li.textContent=text;$('lbList').appendChild(li);}
+async function loadLeaderboard(){
+ const list=$('lbList');list.replaceChildren();
+ if(!firebaseConfigReady()){
+  lbSetStatus('Firebase 尚未設定。完成 Firebase Web App 與 Firestore 設定後，就能顯示所有玩家的前 20 名。');
+  addLbEmpty('等待連接全球排行榜');return;
+ }
+ lbSetStatus('正在讀取全球排行榜……');
+ try{
+  const {db,fs}=await getLeaderboardFirebase();
+  const q=fs.query(fs.collection(db,'leaderboard'),fs.orderBy('duration_ms','asc'),fs.limit(20));
+  const snap=await fs.getDocs(q);
+  if(snap.empty){addLbEmpty('目前還沒有通關紀錄，成為第一位登榜的玩家吧！');lbSetStatus('全球通關前 20 名｜1x、1.5x、2x 皆可參加');return;}
+  snap.docs.forEach((doc,i)=>{
+   const r=doc.data(),li=document.createElement('li');
+   const rank=document.createElement('span');rank.className='rank';rank.textContent=String(i+1).padStart(2,'0');
+   const wrap=document.createElement('span');wrap.className='player-wrap';
+   const nm=document.createElement('span');nm.className='player';nm.textContent=String(r.player_name||'無名劍客');
+   const speed=document.createElement('small');speed.className='speed';speed.textContent='最高 '+(Number(r.max_speed)||1)+'x';
+   const tm=document.createElement('span');tm.className='time';tm.textContent=fmtReal(r.duration_ms);
+   wrap.append(nm,speed);li.append(rank,wrap,tm);list.appendChild(li);
+  });
+  lbSetStatus('全球通關前 '+snap.size+' 名｜不限制加速模式，以實際遊玩時間排序');
+ }catch(err){
+  addLbEmpty('排行榜讀取失敗，請確認 Firebase 設定與 Firestore Rules。');
+  lbSetStatus(err&&err.code==='permission-denied'?'Firestore 權限遭拒：請檢查 Rules 是否已發布。':(err.message||'網路連線失敗'));
+ }
+}
+function openLeaderboard(){$('leader').hidden=false;loadLeaderboard();}
+$('lbOpen').addEventListener('click',openLeaderboard);
+$('lbEndOpen').addEventListener('click',openLeaderboard);
+$('lbClose').addEventListener('click',()=>{$('leader').hidden=true;});
+$('lbRefresh').addEventListener('click',loadLeaderboard);
+$('submitScore').addEventListener('click',async()=>{
+ if(!G||G.state!=='over'||!G.won||G.rankSubmitted)return;
+ if(!firebaseConfigReady()){$('scoreStatus').textContent='排行榜尚未完成 Firebase 設定，設定完成後即可登錄。';return;}
+ const name=$('playerName').value.trim().replace(/[<>\u0000-\u001f]/g,'').slice(0,12);
+ if(!name){$('scoreStatus').textContent='請輸入 1～12 個字的遊戲暱稱。';$('playerName').focus();return;}
+ const durationMs=Math.max(1000,Math.round(G.realT*1000));
+ const maxSpeed=Number((G.maxSpeed||SPD.v||1).toFixed(1));
+ const btn=$('submitScore');btn.disabled=true;$('scoreStatus').textContent='正在提交通關成績……';
+ try{
+  const {db,fs}=await getLeaderboardFirebase();
+  await fs.addDoc(fs.collection(db,'leaderboard'),{
+   player_name:name,
+   duration_ms:durationMs,
+   max_speed:maxSpeed,
+   created_at:fs.serverTimestamp()
+  });
+  G.rankSubmitted=true;$('scoreStatus').textContent='登錄成功！你的實際通關時間是 '+fmtReal(durationMs)+'（最高使用 '+maxSpeed+'x）。';btn.textContent='已登錄';
+  openLeaderboard();
+ }catch(err){
+  $('scoreStatus').textContent='成績未能提交：'+(err&&err.code==='permission-denied'?'Firestore 權限遭拒，請檢查 Rules。':(err.message||'網路連線失敗'))+'。請稍後重試。';btn.disabled=false;
+ }
+});
 
 /* ---------- HUD ---------- */
 const hc={};
@@ -1426,8 +1556,8 @@ newGame();G.state='title';syncSet();
 if(document.fonts&&document.fonts.load){document.fonts.load("900 20px 'Noto Serif TC'",'卒弓盾咒鼓醫莫東赤').then(()=>{for(const k in SPR)delete SPR[k];}).catch(()=>{});}
 let last=performance.now();
 function loop(now){
- const dt=Math.min(0.05,(now-last)/1000);last=now;
- if(G.state==='play'){const sd=dt*SPD.v,n=Math.max(1,Math.ceil(sd/0.034));for(let i=0;i<n&&G.state==='play';i++)update(sd/n);bgmTick(Math.min(1,G.t/330),enemies.some(e=>e.boss));}
+ const rawDt=Math.max(0,(now-last)/1000),dt=Math.min(0.05,rawDt);last=now;
+ if(G.state==='play'){G.realT+=rawDt;const sd=dt*SPD.v,n=Math.max(1,Math.ceil(sd/0.034));for(let i=0;i<n&&G.state==='play';i++)update(sd/n);bgmTick(Math.min(1,G.t/330),enemies.some(e=>e.boss));}
  else if(G.state==='title'){G.t+=dt;P.x=Math.cos(G.t*0.2)*40;P.y=Math.sin(G.t*0.2)*40;cam.x=P.x;cam.y=P.y;}
  render();
  if(G.state!=='title')hud();
